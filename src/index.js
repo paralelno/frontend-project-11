@@ -1,11 +1,10 @@
 // Точка входа: композиция слоёв MVC.
-import FeedsModel from './model.js';
+// Модель (store) + Представление (view) + Контроллер (controller).
+// Глобальных объектов не создаём (требование шага 8).
+import './i18n.js';
 import FeedsView from './view.js';
 import FeedsController from './controller.js';
 
-const model = new FeedsModel();
-const view = new FeedsView(document);
-const controller = new FeedsController(model, view);
-
-// Экспортируем для возможного внешнего использования (отладка, будущие шаги).
-export { model, view, controller };
+const view = new FeedsView();
+// eslint-disable-next-line no-unused-vars
+const controller = new FeedsController(view);

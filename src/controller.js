@@ -1,76 +1,97 @@
-// Слой контроллера: связывает модель и представление, управляет событиями.
-// Проект построен на промисах (async/await не используется).
+// Слой контроллера: связывает модель (store) и представление (view),
+// управляет событиями. Все асинхронные операции — на промисах (без async/await).
+import { store, addFeed, addPosts, markSeen } from './store.js';
+import { validateFeed } from './validate.js';
+import { fetchRss } from './rss.js';
+
+const POLL_INTERVAL = 5000; // шаг 6: проверка обновлений каждые 5 секунд
 
 class FeedsController {
-  constructor(model, view) {
-    this.model = model;
+  constructor(view) {
     this.view = view;
-    this.bindEvents();
+    this._pollTimer = null;
+    this._polling = false;
+    this._init();
   }
 
-  bindEvents() {
-    // Добавление ленты
-    this.view.form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      this.addFeed();
-    });
-
-    // Удаление ленты — делегирование на списке
-    this.view.list.addEventListener('click', (event) => {
-      const btn = event.target.closest('[data-remove-feed-id]');
-      if (!btn) return;
-      this.removeFeed(btn.dataset.removeFeedId);
-    });
+  _init() {
+    this.view.subscribe();
+    this.view.bindEvents(
+      (value) => this.onAddFeed(value),
+      (postId) => this.onPreviewPost(postId),
+    );
   }
 
-  validateUrl(raw) {
-    const url = raw.trim();
-    if (!url) return { ok: false, error: 'Введите адрес RSS-ленты.' };
-    let parsed;
-    try {
-      parsed = new URL(url);
-    } catch {
-      return { ok: false, error: 'Некорректный URL. Пример: https://example.com/feed.xml' };
-    }
-    if (!/^https?:$/.test(parsed.protocol)) {
-      return { ok: false, error: 'Поддерживаются только http/https ссылки.' };
-    }
-    return { ok: true, url };
-  }
+  // Добавление RSS-потока: валидация -> загрузка -> парсинг -> обновление store.
+  onAddFeed = (value) => {
+    const existing = store.feedOrder.map((id) => store.feeds[id]);
 
-  addFeed() {
-    const { ok, url, error } = this.validateUrl(this.view.urlInput.value);
-    if (!ok) {
-      this.view.showError(error);
-      return;
-    }
-
-    this.view.clearError();
-    this.view.setSubmitting(true);
-
-    // В последующих шагах здесь появится загрузка ленты (fetch + промисы).
-    // Пока шаг 1: локальное добавление, но имитируем асинхронность промисом,
-    // чтобы форма уже работала в promise-стиле.
-    Promise.resolve()
+    validateFeed(value, existing)
       .then(() => {
-        const feed = this.model.addFeed(url);
-        this.view.renderFeeds(this.model.all());
-        this.view.urlInput.value = '';
-        this.view.urlInput.focus();
-        return feed;
+        this.view.setLoading(true);
+        return fetchRss(value);
       })
-      .catch(() => {
-        this.view.showError('Не удалось добавить ленту. Попробуйте ещё раз.');
+      .then((parsed) => {
+        const feedId = addFeed({ url: value, title: parsed.title, description: parsed.description });
+        addPosts(feedId, parsed.posts);
+        this.view.showFormSuccess('success');
+        this.view.resetForm();
+        this.startPolling();
+      })
+      .catch((e) => {
+        const code = e && e.code ? e.code : 'network';
+        this.view.showFormError(code);
+      })
+      .then(() => {
+        // then: гарантированное сбрасывание блокировки (и в успехе, и в ошибке)
+        this.view.setLoading(false);
+      });
+  };
+
+  // Шаг 6: повторная проверка каждого фида каждые 5 секунд (только новые посты).
+  // Используем setTimeout-цепочку, а не setInterval: сеть ненадёжна,
+  // поэтому следующий опрос запускается только после завершения текущего.
+  startPolling = () => {
+    if (this._pollTimer) return;
+    this.pollOnce();
+  };
+
+  pollOnce = () => {
+    if (this._polling) return; // предыдущий опрос ещё не завершён
+    this._polling = true;
+
+    const feedIds = [...store.feedOrder];
+    const checks = feedIds.map((id) => {
+      const feed = store.feeds[id];
+      if (!feed) return Promise.resolve();
+      return fetchRss(feed.url)
+        .then((parsed) => {
+          // Обновить метаданные фида
+          feed.title = parsed.title || feed.title;
+          feed.description = parsed.description || feed.description;
+          // Добавить только новые посты (addPosts сам отфильтрует дубли по guid)
+          addPosts(id, parsed.posts);
+        })
+        .catch(() => {
+          // Сеть ненадёжна: ошибочно игнорируем, следующий опрос повторит
+        });
+    });
+
+    return Promise.all(checks)
+      .then(() => {
+        this._polling = false;
       })
       .finally(() => {
-        this.view.setSubmitting(false);
+        this._polling = false;
+        this._pollTimer = setTimeout(this.pollOnce, POLL_INTERVAL);
       });
-  }
+  };
 
-  removeFeed(id) {
-    this.model.removeFeed(id);
-    this.view.renderFeeds(this.model.all());
-  }
+  // Шаг 7: просмотр поста в модальном окне + отметка как прочитанного.
+  onPreviewPost = (postId) => {
+    markSeen(postId);
+    this.view.openDialog(postId);
+  };
 }
 
 export default FeedsController;
