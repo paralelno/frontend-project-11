@@ -61,9 +61,10 @@ class FeedsView {
   }
 
   resetForm() {
+    // Форма принимает первоначальный вид: очищается инпут, устанавливается фокус.
+    // Сообщение об успехе остаётся видимым (его заменяет только новое событие).
     this.input.value = '';
     this.errorEl.classList.add('hidden');
-    this.successEl.classList.add('hidden');
     this.input.classList.remove('border-red-500', 'ring-red-500');
     this.input.focus();
   }

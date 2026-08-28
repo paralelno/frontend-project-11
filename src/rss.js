@@ -63,18 +63,20 @@ export const fetchRss = (url) => {
     .get(proxyUrl)
     .then((response) => response.data)
     .then((data) => {
-      const contents = data && data.contents;
-      if (typeof contents !== 'string' || contents.length === 0) {
-        const err = new Error('no-contents');
-        err.code = 'invalidRss';
-        throw err;
+      // Прокси вернул содержимое — это XML (или HTML, который не распарсится)
+      if (data && typeof data.contents === 'string' && data.contents.length > 0) {
+        return data.contents;
       }
-      return contents;
+      // Прокси не смог получить ресурс (сеть/хост недоступен) — ошибка сети
+      const err = new Error('network');
+      err.code = 'network';
+      throw err;
     })
     .then((xml) => parseRss(xml))
     .catch((e) => {
-      // Ошибка сети (прокси недоступен, timeout, статус != 200)
-      if (e.code) throw e; // уже классифицированная (invalidRss)
+      // Классифицированная ошибка парсинга — пропускаем как есть
+      if (e && e.code === 'invalidRss') throw e;
+      if (e && e.code === 'network') throw e;
       const net = new Error('network');
       net.code = 'network';
       throw net;
