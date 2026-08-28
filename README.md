@@ -1,5 +1,7 @@
 # RSS агрегатор
 
+> **Сайт (деплой):** https://paralelno.github.io/frontend-project-11/
+
 [![hexlet-check](https://github.com/paralelno/frontend-project-11/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/paralelno/frontend-project-11/actions)
 
 После проекта вы сможете уверенно работать с DOM, Vite, Tailwind CSS, AJAX, валидациями и деплоить проект
@@ -13,16 +15,23 @@
 
 ## Установка
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
-
 ```bash
 git clone https://github.com/paralelno/frontend-project-11.git
 cd frontend-project-11
+npm install
 ```
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+```bash
+npm run dev      # локальный dev-сервер (Vite)
+npm run build    # production-сборка в dist/
+npm run preview  # предпросмотр production-сборки
+npm run lint     # ESLint
+```
+
+Приложение: RSS Reader — добавление/удаление RSS-лент, общий поток постов,
+отметки о прочитанном. Стек: Vite + Tailwind CSS + чистый DOM (MVC), промисы.
 
 ---
 
